@@ -1,176 +1,174 @@
-"""Draw the 3 December 2026 world-news image (1024x1024 PNG).
-
-Own layout, written from scratch for this edition: ink-blue broadsheet,
-gold masthead, one lead story, six cards in two columns, one footer line.
-No photos, no network: everything is drawn with Pillow primitives and text.
-Run:  python3 draw_image.py   ->  writes entry.png next to this file.
-"""
-
-import os
-
+"""Draw the 3 December 2026 world-news image (1024x1024, Pillow only)."""
 from PIL import Image, ImageDraw, ImageFont
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "entry.png")
+W = H = 1024
+PAPER = (246, 241, 227)
+NAVY = (20, 38, 74)
+GOLD = (201, 162, 39)
+RED = (176, 42, 48)
+INK = (30, 30, 30)
+MUTED = (90, 90, 90)
+WHITE = (255, 255, 255)
+BORDER = (216, 210, 192)
+SKY_TOP = (250, 196, 120)
+SKY_MID = (240, 150, 110)
+SKY_LOW = (214, 96, 92)
 
-W, H = 1024, 1024
-MARGIN = 36
-
-INK = (13, 27, 46)
-PANEL = (22, 40, 63)
-GOLD = (232, 184, 75)
-PAPER = (245, 245, 240)
-MIST = (178, 194, 210)
-FAINT = (140, 158, 178)
-
-FONT_DIR = "/usr/share/fonts/truetype/dejavu"
-
-
-def load_font(size, bold=False):
-    name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
-    return ImageFont.truetype(os.path.join(FONT_DIR, name), size)
+FONT_DIR = "/usr/share/fonts/truetype/dejavu/"
+BOLD = FONT_DIR + "DejaVuSans-Bold.ttf"
+REG = FONT_DIR + "DejaVuSans.ttf"
 
 
-def wrap_text(draw, text, font, max_width):
-    """Greedy word wrap; returns a list of lines that fit max_width."""
-    lines, current = [], ""
-    for word in text.split(" "):
-        trial = word if not current else current + " " + word
-        if draw.textlength(trial, font=font) <= max_width:
-            current = trial
+def font(path, size):
+    return ImageFont.truetype(path, size)
+
+
+def wrap(draw, text, fnt, max_w):
+    words = text.split()
+    lines, cur = [], ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        if draw.textlength(trial, font=fnt) <= max_w:
+            cur = trial
         else:
-            if current:
-                lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
     return lines
 
 
-def fit_lines(draw, text, font, max_width, max_lines):
-    """Wrap text; shrink the font until it fits in max_lines."""
-    size = font.size
-    while size > 12:
-        lines = wrap_text(draw, text, font, max_width)
-        if len(lines) <= max_lines:
-            return lines, font
-        size -= 2
-        font = load_font(size, bold=True)
-    return wrap_text(draw, text, font, max_width), font
-
-
-def draw_lines(draw, x, y, lines, font, fill, leading):
-    for line in lines:
-        draw.text((x, y), line, font=font, fill=fill)
+def draw_lines(draw, lines, x, y, fnt, fill, leading):
+    for ln in lines:
+        draw.text((x, y), ln, font=fnt, fill=fill)
         y += leading
     return y
 
 
-def panel(draw, box, fill=PANEL):
-    draw.rounded_rectangle(box, radius=10, fill=fill)
+def sky_band(draw, x0, y0, x1, y1, steps=24):
+    for i in range(steps):
+        t = i / (steps - 1)
+        r = int(SKY_TOP[0] + (SKY_LOW[0] - SKY_TOP[0]) * t)
+        g = int(SKY_TOP[1] + (SKY_LOW[1] - SKY_TOP[1]) * t)
+        b = int(SKY_TOP[2] + (SKY_LOW[2] - SKY_TOP[2]) * t)
+        y_a = y0 + (y1 - y0) * i // steps
+        y_b = y0 + (y1 - y0) * (i + 1) // steps
+        draw.rectangle([x0, y_a, x1, y_b], fill=(r, g, b))
 
 
-def paint_masthead(draw):
-    title_font = load_font(62, bold=True)
-    date_font = load_font(28, bold=True)
-    draw.text((MARGIN, 26), "THE WORLD IN ONE DAY", font=title_font, fill=PAPER)
-    draw.text((MARGIN, 102), "THURSDAY, 3 DECEMBER 2026",
-              font=date_font, fill=GOLD)
-    # Small globe motif at the top right: gold ring with meridian arcs.
-    cx, cy, r = 922, 66, 36
-    draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=GOLD, width=3)
-    draw.arc([cx - r, cy - r, cx + r, cy + r], start=300, end=60,
-             fill=GOLD, width=2)
-    draw.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], outline=GOLD, width=2)
-    draw.line([(MARGIN, 146), (W - MARGIN, 146)], fill=GOLD, width=3)
+def skyline(draw, x0, y_base, x1, color):
+    """Blocky city silhouette with a gate tower in the middle."""
+    import random
+    rnd = random.Random(7)
+    x = x0
+    while x < x1:
+        bw = rnd.randint(28, 64)
+        bh = rnd.randint(30, 95)
+        draw.rectangle([x, y_base - bh, x + bw, y_base], fill=color)
+        x += bw + rnd.randint(4, 12)
+    # gate tower
+    gx = (x0 + x1) // 2 - 34
+    draw.rectangle([gx, y_base - 118, gx + 68, y_base], fill=color)
+    draw.rectangle([gx - 10, y_base - 128, gx + 78, y_base - 118], fill=color)
+    draw.rectangle([gx + 24, y_base - 62, gx + 44, y_base], fill=PAPER)
 
 
-def paint_lead(draw):
-    box = (MARGIN, 166, W - MARGIN, 396)
-    panel(draw, box)
-    draw.rectangle([MARGIN, 166, MARGIN + 8, 396], fill=GOLD)
-    x = MARGIN + 28
-    draw.text((x, 186), "LEAD  ·  CHINA — NORTH KOREA",
-              font=load_font(20, bold=True), fill=GOLD)
-    head_font = load_font(54, bold=True)
-    draw.text((x, 216), "Kim Jong Un in Beijing",
-              font=head_font, fill=PAPER)
-    stand = ("First state visit to China in fifteen years — Xi Jinping "
-             "welcomes him in Beijing and pledges stronger economic "
-             "and diplomatic ties.")
-    body_font = load_font(24)
-    lines = wrap_text(draw, stand, body_font, W - MARGIN - x - 24)
-    draw_lines(draw, x, 286, lines, body_font, MIST, 30)
+def flag(draw, x, y_top, y_base):
+    draw.line([x, y_top, x, y_base], fill=INK, width=3)
+    draw.polygon([(x, y_top), (x + 26, y_top + 8), (x, y_top + 16)], fill=RED)
+
+
+def train_shape(draw, x0, y0, x1, y1):
+    draw.rounded_rectangle([x0, y0, x1, y1], radius=10, fill=(28, 28, 34))
+    for i in range(5):
+        wx = x0 + 14 + i * 52
+        draw.rectangle([wx, y0 + 12, wx + 34, y0 + 30], fill=(250, 220, 130))
+    draw.ellipse([x1 - 26, y0 + 34, x1 - 6, y0 + 54], fill=(255, 240, 160))
+    draw.line([x0 - 8, y1 + 12, x1 + 8, y1 + 12], fill=(70, 70, 70), width=4)
+    draw.line([x0 - 8, y1 + 22, x1 + 8, y1 + 22], fill=(120, 120, 120), width=3)
+
+
+def masthead(draw):
+    draw.rectangle([0, 0, W, 118], fill=NAVY)
+    draw.text((24, 24), "THE WORLD IN ONE DAY", font=font(BOLD, 52), fill=WHITE)
+    draw.text((24, 84), "THURSDAY  \u00b7  3 DECEMBER 2026",
+              font=font(REG, 22), fill=(210, 205, 190))
+    draw.rectangle([0, 118, W, 124], fill=GOLD)
+
+
+def lead_card(draw):
+    x0, y0, x1, y1 = 24, 140, 1000, 452
+    draw.rounded_rectangle([x0, y0, x1, y1], radius=10, fill=WHITE,
+                           outline=BORDER, width=2)
+    # painted scene on the right
+    sx0, sy0, sx1, sy1 = 584, y0 + 14, x1 - 14, y1 - 14
+    sky_band(draw, sx0, sy0, sx1, sy1)
+    draw.ellipse([sx1 - 96, sy0 + 18, sx1 - 36, sy0 + 78], fill=(255, 236, 170))
+    skyline(draw, sx0, sy1 - 58, sx1, (52, 40, 58))
+    flag(draw, sx0 + 30, sy0 + 26, sy1 - 58)
+    flag(draw, sx1 - 56, sy0 + 40, sy1 - 58)
+    train_shape(draw, sx0 + 18, sy1 - 52, sx1 - 18, sy1 - 14)
+    # headline text on the left
+    tx = x0 + 24
+    draw.text((tx, y0 + 22), "LEAD STORY", font=font(BOLD, 20), fill=RED)
+    head = wrap(draw, "KIM JONG UN IN BEIJING", font(BOLD, 44), 520)
+    y = draw_lines(draw, head, tx, y0 + 52, font(BOLD, 44), INK, 50)
+    sub = ("First state visit to China in fifteen years \u2014 "
+           "arrives by armoured train for talks with Xi Jinping.")
+    lines = wrap(draw, sub, font(REG, 24), 520)
+    draw_lines(draw, lines, tx, y + 8, font(REG, 24), MUTED, 30)
 
 
 CARDS = [
-    ("UKRAINE", (224, 96, 110),
-     "Strikes kill 24 across Ukraine",
-     "Russian missiles and drones hit Kyiv; the German embassy is damaged."),
-    ("INDIA", (232, 184, 75),
-     "Lok Sabha passes delimitation bill",
-     "363 votes for 850 seats and a 33% women's quota in parliament."),
-    ("EUROPE", (96, 165, 224),
-     "Estonia shuts its Russia border",
-     "Crossings closed indefinitely over alleged sabotage and arson plots."),
-    ("AFRICA", (64, 190, 178),
-     "Boat capsizes off Mauritania",
-     "At least 50 migrants dead and dozens missing after the sinking."),
-    ("CALIFORNIA", (170, 140, 220),
-     "Los Angeles faces flash floods",
-     "Life-threatening warnings as a powerful winter storm hits the coast."),
-    ("WASHINGTON", (120, 190, 110),
-     "House votes on Epstein files",
-     "Bill to force release of more files heads to President Trump's desk."),
+    ("BUFFETT DIES AT 96",
+     "Berkshire Hathaway's legendary investor dies; tributes pour in from world finance.",
+     (34, 90, 60)),
+    ("MICHAEL CAINE DIES AT 93",
+     "Two-time Oscar winner, star of Alfie and The Dark Knight, dies aged 93.",
+     (90, 60, 110)),
+    ("QUAKE OFF ALASKA",
+     "Magnitude 7.5 tremor near the Aleutian Islands triggers a tsunami warning.",
+     (40, 110, 140)),
+    ("UN: WAR CRIMES IN LEBANON",
+     "UN report says Israel committed war crimes during its Lebanon campaign.",
+     (150, 60, 50)),
+    ("IRAN USED STARLINK",
+     "Washington Post: Tehran used SpaceX satellites in attacks on US forces.",
+     (60, 90, 120)),
+    ("MYANMAR BUS CRASH",
+     "At least 24 killed, students and staff among them, in a bus crash.",
+     (170, 90, 40)),
 ]
 
 
-def paint_card(draw, box, accent, kicker, headline, detail):
-    panel(draw, box)
-    draw.rectangle([box[0], box[1], box[2], box[1] + 6], fill=accent)
-    x = box[0] + 20
-    inner = box[2] - box[0] - 40
-    draw.text((x, box[1] + 18), kicker,
-              font=load_font(17, bold=True), fill=accent)
-    head_font = load_font(25, bold=True)
-    lines, head_font = fit_lines(draw, headline, head_font, inner, 2)
-    y = draw_lines(draw, x, box[1] + 44, lines, head_font, PAPER, 30)
-    body_font = load_font(19)
-    detail_lines = wrap_text(draw, detail, body_font, inner)
-    draw_lines(draw, x, y + 4, detail_lines[:2], body_font, MIST, 24)
-
-
-def paint_grid(draw):
-    col_w, row_h, gap = 456, 160, 20
-    y0 = 416
-    for i, (kicker, accent, headline, detail) in enumerate(CARDS):
-        row, col = divmod(i, 2)
-        x0 = MARGIN + col * (col_w + gap)
-        y = y0 + row * (row_h + gap)
-        paint_card(draw, (x0, y, x0 + col_w, y + row_h),
-                   accent, kicker, headline, detail)
-
-
-def paint_footer(draw):
-    draw.line([(MARGIN, 952), (W - MARGIN, 952)], fill=GOLD, width=2)
-    foot_font = load_font(19, bold=True)
-    draw.text((MARGIN, 966), "ALSO · Oxford names 'slopaganda' Word of the Year 2026",
-              font=foot_font, fill=GOLD)
-    src_font = load_font(17)
-    src = "BBC · WSJ · CNN · The Hindu"
-    draw.text((W - MARGIN - draw.textlength(src, font=src_font), 968),
-              src, font=src_font, fill=FAINT)
+def card(draw, x0, y0, w, h, title, body, chip):
+    draw.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=8, fill=WHITE,
+                           outline=BORDER, width=2)
+    draw.rounded_rectangle([x0 + 16, y0 + 16, x0 + 80, y0 + 80], radius=6,
+                           fill=chip)
+    draw.text((x0 + 30, y0 + 30), title[0], font=font(BOLD, 34), fill=WHITE)
+    tx = x0 + 96
+    tlines = wrap(draw, title, font(BOLD, 24), w - 112)
+    y = draw_lines(draw, tlines, tx, y0 + 14, font(BOLD, 24), INK, 28)
+    blines = wrap(draw, body, font(REG, 20), w - 112)
+    draw_lines(draw, blines, tx, y + 4, font(REG, 20), MUTED, 24)
 
 
 def main():
-    img = Image.new("RGB", (W, H), INK)
+    img = Image.new("RGB", (W, H), PAPER)
     draw = ImageDraw.Draw(img)
-    paint_masthead(draw)
-    paint_lead(draw)
-    paint_grid(draw)
-    paint_footer(draw)
-    img.save(OUT, format="PNG")
-    print("wrote", OUT, os.path.getsize(OUT), "bytes")
+    masthead(draw)
+    lead_card(draw)
+    xs = [24, 528]
+    ys = [472, 644, 816]
+    for i, (title, body, chip) in enumerate(CARDS):
+        card(draw, xs[i % 2], ys[i // 2], 472, 158, title, body, chip)
+    draw.text((W // 2, 988), "Drawn image \u2014 no photographs  \u00b7  "
+              "The World in One Day  \u00b7  3 December 2026",
+              font=font(REG, 18), fill=MUTED, anchor="ma")
+    img.save("entry.png")
+    print("wrote entry.png", img.size)
 
 
 if __name__ == "__main__":
